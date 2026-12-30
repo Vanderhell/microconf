@@ -1,7 +1,6 @@
 /*
  * Repo-local smoke harness for the validated microconf API.
  *
- * The prompt pack for this audit forbids running tests automatically here.
  * Keep this file C99-only and deterministic for CI/manual use.
  */
 
@@ -59,7 +58,15 @@ static int fake_write(void *ctx, size_t offset, const void *buffer, size_t size)
     if ((store->fail_after_write >= 0) && (store->writes >= store->fail_after_write)) {
         return -1;
     }
-    memcpy(&store->bytes[offset], buffer, size);
+    {
+        const uint8_t *input = (const uint8_t *)buffer;
+        size_t i;
+        /* Simulate NOR program semantics: only 1-to-0 transitions. */
+        for (i = 0u; i < size; ++i) {
+            if ((store->bytes[offset + i] & input[i]) != input[i]) return -1;
+        }
+        for (i = 0u; i < size; ++i) store->bytes[offset + i] &= input[i];
+    }
     store->writes += 1;
     return 0;
 }
@@ -109,6 +116,30 @@ int main(void)
     must(mconf_init(&ctx, sizeof(ctx), &demo_schema, &cfg, sizeof(cfg)) == MCONF_OK, "init ctx", &failures);
     must(mconf_init(&other_ctx, sizeof(other_ctx), &demo_schema, &loaded, sizeof(loaded)) == MCONF_OK, "init other ctx", &failures);
     must(mconf_load_defaults(&ctx) == MCONF_OK, "defaults", &failures);
+#ifdef MCONF_TEST_EXPECT_NAMES
+    must(MCONF_ENABLE_NAMES == MCONF_TEST_EXPECT_NAMES, "configured names option", &failures);
+    {
+        size_t index = 0u;
+        mconf_err_t found = mconf_find(&ctx, "enabled", &index);
+        must(found == (MCONF_TEST_EXPECT_NAMES ? MCONF_OK : MCONF_ERR_UNSUPPORTED),
+             "library names option", &failures);
+    }
+#endif
+#ifdef MCONF_TEST_EXPECT_FLOAT
+    must(MCONF_ENABLE_FLOAT == MCONF_TEST_EXPECT_FLOAT, "configured float option", &failures);
+    {
+        typedef struct { float value; } float_config_t;
+        const float initial = 1.0f;
+        const mconf_entry_t entries[] = {
+            MCONF_ENTRY_SCALAR(float_config_t, value, MCONF_TYPE_FLOAT32, &initial)
+        };
+        const mconf_schema_t schema = { entries, 1u, 1u, sizeof(float_config_t) };
+        uint32_t fingerprint;
+        must(mconf_schema_validate(&schema, &fingerprint) ==
+             (MCONF_TEST_EXPECT_FLOAT ? MCONF_OK : MCONF_ERR_INVALID),
+             "library float option", &failures);
+    }
+#endif
     must(cfg.enabled == 1u, "bool default", &failures);
     must(cfg.interval_ms == default_interval_ms, "u16 default", &failures);
     must(strcmp(cfg.name, "node-a") == 0, "string default", &failures);
@@ -123,7 +154,46 @@ int main(void)
     must(loaded.interval_ms == 500u, "loaded scalar", &failures);
     must(strcmp(loaded.name, "node-b") == 0, "loaded string", &failures);
 
+    /* Start each simulated interruption from the same committed record. */
+    {
+        fake_store_t previous = store;
+        int write_count;
+        int cut;
+        must(mconf_set_u16(&ctx, 1u, 900u) == MCONF_OK, "next value", &failures);
+        store.writes = 0;
+        must(mconf_save(&ctx, &io) == MCONF_OK, "second committed slot", &failures);
+        write_count = store.writes;
+        must(write_count > 1, "write count", &failures);
+        must(mconf_load(&other_ctx, &io) == MCONF_OK && loaded.interval_ms == 900u,
+             "new slot selected", &failures);
+        for (cut = 0; cut < write_count; ++cut) {
+            store = previous;
+            store.writes = 0;
+            store.fail_after_write = cut;
+            must(mconf_set_u16(&ctx, 1u, 900u) == MCONF_OK, "set next value", &failures);
+            must(mconf_save(&ctx, &io) != MCONF_OK, "interrupted write rejected", &failures);
+            memset(&loaded, 0, sizeof(loaded));
+            must(mconf_load(&other_ctx, &io) == MCONF_OK && loaded.interval_ms == 500u,
+                 "previous slot recovered after interruption", &failures);
+        }
+        printf("simulated interrupted writes: %d\n", write_count);
+        store = previous;
+        /* A legacy header is rejected, without rewriting either flash slot. */
+        store.bytes[4] = 1u;
+        store.bytes[5] = 0u;
+        store.bytes[18] = 0u;
+        store.bytes[31] = 0xA5u;
+        {
+            fake_store_t legacy = store;
+            must(mconf_load(&other_ctx, &io) == MCONF_ERR_VERSION, "legacy format rejected", &failures);
+            must(memcmp(store.bytes, legacy.bytes, sizeof(store.bytes)) == 0,
+                 "legacy storage unchanged", &failures);
+        }
+        store = previous;
+    }
+
     memset(&loaded, 0, sizeof(loaded));
+    store.writes = 0;
     store.fail_after_write = 1;
     must(mconf_set_u16(&ctx, 1u, 900u) == MCONF_OK, "set next scalar", &failures);
     must(mconf_save(&ctx, &io) != MCONF_OK, "fault injected save", &failures);

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(microconf VERSION 1.0.1 LANGUAGES C CXX)
+project(microconf VERSION 2.0.0 LANGUAGES C CXX)
 
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
@@ -77,7 +77,16 @@ install(FILES
 if(MCONF_BUILD_TESTS)
   add_executable(microconf_test tests/test_all.c)
   target_link_libraries(microconf_test PRIVATE microconf::microconf)
+  target_compile_definitions(microconf_test PRIVATE
+    MCONF_TEST_EXPECT_NAMES=$<BOOL:${MCONF_CONFIG_ENABLE_NAMES}>
+    MCONF_TEST_EXPECT_FLOAT=$<BOOL:${MCONF_CONFIG_ENABLE_FLOAT}>
+  )
+  enable_testing()
+  add_test(NAME microconf_test COMMAND microconf_test)
 
   add_subdirectory(tests/consumers/add_subdirectory)
   add_subdirectory(tests/consumers/cpp)
+  foreach(consumer IN ITEMS microconf_add_subdirectory_consumer microconf_cpp11 microconf_cpp17 microconf_cpp20)
+    add_test(NAME ${consumer} COMMAND ${consumer})
+  endforeach()
 endif()

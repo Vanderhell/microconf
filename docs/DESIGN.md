@@ -22,6 +22,8 @@ Each slot contains:
 - payload CRC32
 - committed state marker
 
+Version 2 retains a 32-byte header. The commit marker is at byte 18, byte 19 is reserved, and the complete little-endian payload CRC32 is at bytes 28–31. The marker is initially erased (`0xFF`) and is programmed to committed (`0xA5`) only after the record verifies, permitting a one-way NOR program transition. Earlier format versions are rejected rather than interpreting their overlapping fields as valid v2 data.
+
 Payload encoding is deterministic by schema order:
 
 - bool: one byte, `0` or `1`

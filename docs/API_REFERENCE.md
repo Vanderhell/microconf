@@ -42,3 +42,9 @@ Default rules:
 
 Storage is canonical and field-aware. The library does not write raw C header
 structs or raw config object representation to persistent storage.
+
+The current on-storage format is version 2. A legacy record is rejected with
+`MCONF_ERR_VERSION` when no valid v2 slot can be loaded. A failed load retains
+the library's default-loading behavior in RAM and does not erase or rewrite
+storage. Explicitly save or provision fresh storage only after exporting or
+backing up any existing settings; there is no automatic v1 migration.

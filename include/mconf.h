@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#include "mconf_config.h"
+#include <mconf_config.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -71,7 +71,7 @@ typedef uint8_t mconf_type_t;
 #endif
 
 #define MCONF_SCHEMA_VERSION_CURRENT     ((uint32_t)1u)
-#define MCONF_STORAGE_FORMAT_VERSION     ((uint16_t)1u)
+#define MCONF_STORAGE_FORMAT_VERSION     ((uint16_t)2u)
 
 typedef struct {
     const char *key;

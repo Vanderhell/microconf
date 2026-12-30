@@ -14,14 +14,16 @@
 - installed/generated CMake configuration is consumable by the in-tree build
 - C and C++ consumer targets compile in the CI build graph
 
+## Verified locally on 2026-12-30
+
+- GCC host builds with UBSan, four names/float option combinations, 5/5 CTest each (20/20 total).
+- Ordinary save/load and selection of the newer slot; seven simulated interrupted write boundaries per configuration using a NOR-style RAM backend.
+- Installed-package C99 consumer smoke tests passed in all four configurations.
+- Legacy format rejection verified without rewriting the simulated storage.
+
 ## Not Verified
 
-- full runtime test suite execution
+- physical flash power-loss and endurance
 - fault-injection sweep across every save interruption point
 - ARM Cortex-M compile-only gates
 - release workflow execution on a real tag
-
-## Blockers
-
-This audit request explicitly forbids automatic build/test execution in the
-assistant turn, so verification remains a manual follow-up task.

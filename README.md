@@ -13,6 +13,8 @@ not claim automatic schema migration.
 
 ## Status
 
+**Storage format upgrade:** version 2 fixes a bug in the former layout where the commit marker overlapped the payload CRC32. Version 1 records are not automatically migrated or accepted as valid v2 data. Back up or export settings before upgrading, then explicitly initialize/provision fresh v2 storage. A failed load does not rewrite flash.
+
 This repository is under repair and verification. The design targets fixed
 memory, zero heap use, caller-owned lifetimes, and deterministic persistence,
 but the included documentation calls out what is still `NOT VERIFIED`.
